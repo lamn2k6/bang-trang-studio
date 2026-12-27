@@ -341,6 +341,12 @@ function togglePopover(key) {
   const wasHidden = target.classList.contains('hidden');
   closeAllPopovers();
   if (wasHidden) {
+    if (key === 'shapes') {
+      const btn = document.getElementById('tool-shape');
+      const rect = btn.getBoundingClientRect();
+      target.style.top = `${rect.bottom + 10}px`;
+      target.style.left = `${clamp(rect.left + rect.width / 2, 180, viewportW - 180)}px`;
+    }
     target.classList.remove('hidden');
   }
 }
@@ -1677,7 +1683,11 @@ function bindUI() {
 
   // Close popovers when clicking outside
   document.addEventListener('pointerdown', (e) => {
-    if (!e.target.closest('.popover-anchor')) {
+    if (
+      !e.target.closest('.popover-anchor') &&
+      !e.target.closest('#tool-shape') &&
+      !e.target.closest('#shapes-popover')
+    ) {
       closeAllPopovers();
     }
   });

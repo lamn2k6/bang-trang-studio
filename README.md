@@ -2,6 +2,8 @@
 
 Ứng dụng bảng trắng trực tuyến chạy hoàn toàn bằng HTML/CSS/JavaScript thuần, hoạt động mượt mà ngay trên **GitHub Pages** mà không cần máy chủ backend.
 
+- **Chạy trực tiếp (GitHub Pages):** https://lamn2k6.github.io/bang-trang-studio/
+
 ## Tính năng nổi bật
 
 - **Viết & Vẽ mượt mà**: Bút viết tay (`P`) với đường cong Bézier mượt, bút dạ quang (`M`) trong suốt để đánh dấu, và tẩy đối tượng (`E`).

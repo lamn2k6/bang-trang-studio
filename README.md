@@ -21,7 +21,8 @@
   - **Kẻ 2 chạm (Tap-Tap)**: Chạm điểm đầu, rê tay rồi chạm điểm cuối để kẻ đường thẳng, mũi tên và hình khối cực dễ trên touchpad.
   - **Chống rung nét vẽ (Stabilizer)**: Làm mượt nét viết tay bằng touchpad, tùy chỉnh 0%–85% trong bảng cài đặt Touchpad.
   - **Menu nhanh chạm 2 ngón (chuột phải)** ngay trên bảng.
-- **Không gian vô tận & Nhiều nền bảng**: Di chuyển bảng (`Space + kéo` hoặc `H`), phóng to/thu nhỏ (`Ctrl + cuộn chuột` hoặc `Alt + cuộn`), đổi nền (Trắng, Chấm bi, Kẻ ngang, Ô vuông, Bảng đen) và tùy chọn bắt dính lưới.
+- **Chế độ Tối (Dark Mode) & Nhiều kiểu nền bảng**: Chuyển nhanh chế độ Sáng / Tối chỉ với 1 chạm (hoặc `Shift+D`), tự động đảo độ tương phản nét mực đen ↔ trắng và bút dạ quang để dễ nhìn ban đêm; kết hợp linh hoạt 4 kiểu nền (Trơn, Chấm bi, Kẻ ngang, Ô vuông) trên cả 2 chế độ.
+- **Không gian vô tận**: Di chuyển bảng (`Space + kéo` hoặc `H`), phóng to/thu nhỏ (`Ctrl + cuộn chuột` hoặc `Alt + cuộn`), và tùy chọn bắt dính lưới.
 - **Quản lý nhiều bảng & Tự động lưu**: Tự động lưu toàn bộ bảng (kể cả hình ảnh dung lượng lớn) vào **IndexedDB** của trình duyệt.
 - **Xuất & Lưu trữ**: Xuất ảnh **PNG nét cao 2x** (có nền hoặc trong suốt), xuất vector **SVG**, và lưu/mở file dự án `.board.json`.
 

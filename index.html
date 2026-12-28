@@ -148,20 +148,32 @@
 
       <span class="divider-v"></span>
 
+      <!-- Dark / Light Theme Toggle -->
+      <button id="btn-theme" class="icon-btn" type="button" title="Chuyển chế độ Tối / Sáng (Shift+D)" aria-label="Chuyển chế độ Tối hoặc Sáng">
+        <svg id="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg id="icon-sun" class="hidden" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+
       <!-- Canvas Background Switcher -->
       <div class="popover-anchor">
-        <button id="btn-bg" class="icon-btn" type="button" title="Kiểu nền bảng" aria-haspopup="true" aria-expanded="false">
+        <button id="btn-bg" class="icon-btn" type="button" title="Giao diện & Kiểu nền bảng" aria-haspopup="true" aria-expanded="false">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="0.8" fill="currentColor"/><circle cx="15" cy="9" r="0.8" fill="currentColor"/><circle cx="9" cy="15" r="0.8" fill="currentColor"/><circle cx="15" cy="15" r="0.8" fill="currentColor"/></svg>
         </button>
 
         <div id="bg-popover" class="popover-panel bg-popover hidden" role="menu">
-          <div class="popover-label">Kiểu nền bảng</div>
+          <div class="popover-label">Chế độ hiển thị</div>
+          <div class="segmented-row theme-segmented" id="theme-mode-group">
+            <button class="seg-btn active" data-theme-choice="light" type="button">☀ Sáng</button>
+            <button class="seg-btn" data-theme-choice="dark" type="button">☾ Tối</button>
+          </div>
+
+          <div class="popover-label popover-label-spaced">Kiểu nền bảng</div>
           <div class="bg-options-grid">
-            <button class="bg-option active" data-bg="blank" type="button">
+            <button class="bg-option" data-bg="blank" type="button">
               <span class="bg-preview bg-preview-blank"></span>
-              <span>Trắng</span>
+              <span>Trơn</span>
             </button>
-            <button class="bg-option" data-bg="dots" type="button">
+            <button class="bg-option active" data-bg="dots" type="button">
               <span class="bg-preview bg-preview-dots"></span>
               <span>Chấm bi</span>
             </button>
@@ -172,10 +184,6 @@
             <button class="bg-option" data-bg="grid" type="button">
               <span class="bg-preview bg-preview-grid"></span>
               <span>Ô vuông</span>
-            </button>
-            <button class="bg-option" data-bg="dark" type="button">
-              <span class="bg-preview bg-preview-dark"></span>
-              <span>Bảng đen</span>
             </button>
           </div>
           <label class="toggle-row">
@@ -543,6 +551,7 @@
           <div class="sc-row"><span>Chọn tất cả</span><kbd>Ctrl+A</kbd></div>
           <div class="sc-row"><span>Xóa mục đang chọn</span><kbd>Delete</kbd></div>
           <div class="sc-row"><span>Khóa góc 15° / Vuông</span><kbd>Giữ Shift</kbd></div>
+          <div class="sc-row"><span>Chế độ Tối / Sáng</span><kbd>Shift+D</kbd></div>
           <div class="sc-row"><span>Vừa khít / Sửa chữ</span><kbd>Shift+1</kbd> / <kbd>Đúp</kbd></div>
         </div>
       </div>

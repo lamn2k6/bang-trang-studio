@@ -35,11 +35,12 @@ export function getCachedImage(src, onLoad) {
   return null;
 }
 
-export function getBackgroundColors(bgStyle) {
-  if (bgStyle === 'dark') {
+export function getBackgroundColors(bgStyle, theme = 'light') {
+  const isDark = theme === 'dark' || bgStyle === 'dark';
+  if (isDark) {
     return {
-      fill: '#181B20',
-      pattern: 'rgba(255, 255, 255, 0.08)',
+      fill: '#13161C',
+      pattern: 'rgba(148, 163, 184, 0.25)',
       accentLine: 'rgba(148, 163, 184, 0.14)'
     };
   }
@@ -48,6 +49,20 @@ export function getBackgroundColors(bgStyle) {
     pattern: 'rgba(100, 116, 139, 0.24)',
     accentLine: 'rgba(148, 163, 184, 0.28)'
   };
+}
+
+export function resolveInkColor(color, theme = 'light') {
+  const norm = String(color || '#1E293B').trim().toLowerCase();
+  if (theme === 'dark') {
+    if (norm === '#1e293b' || norm === '#0f172a' || norm === '#000000' || norm === '#111827') {
+      return '#F1F5F9';
+    }
+  } else {
+    if (norm === '#ffffff' || norm === '#f8fafc' || norm === '#f1f5f9') {
+      return '#1E293B';
+    }
+  }
+  return color || (theme === 'dark' ? '#F1F5F9' : '#1E293B');
 }
 
 function applyDash(ctx, dash, strokeWidth) {
@@ -138,8 +153,8 @@ function drawArrowHead(ctx, fromX, fromY, toX, toY, size) {
   ctx.stroke();
 }
 
-export function drawBackground(ctx, width, height, camera, bgStyle) {
-  const palette = getBackgroundColors(bgStyle);
+export function drawBackground(ctx, width, height, camera, bgStyle, theme = 'light') {
+  const palette = getBackgroundColors(bgStyle, theme);
   ctx.fillStyle = palette.fill;
   ctx.fillRect(0, 0, width, height);
 
@@ -203,18 +218,21 @@ export function drawBackground(ctx, width, height, camera, bgStyle) {
   ctx.restore();
 }
 
-export function drawElement(ctx, el, onImageLoad, editingId = null) {
+export function drawElement(ctx, el, onImageLoad, editingId = null, theme = 'light') {
   ctx.save();
+  const isDark = theme === 'dark';
   const baseOpacity = el.opacity ?? 1;
-  ctx.globalAlpha = el.type === 'highlighter' ? baseOpacity * 0.36 : baseOpacity;
+  ctx.globalAlpha = el.type === 'highlighter' ? baseOpacity * (isDark ? 0.42 : 0.36) : baseOpacity;
 
   if (el.type === 'pen' || el.type === 'highlighter') {
-    ctx.strokeStyle = el.strokeColor || '#1E293B';
+    ctx.strokeStyle = el.type === 'highlighter'
+      ? (el.strokeColor || '#FDE047')
+      : resolveInkColor(el.strokeColor, theme);
     ctx.lineWidth = el.strokeWidth || (el.type === 'highlighter' ? 18 : 3);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (el.type === 'highlighter') {
-      ctx.globalCompositeOperation = 'multiply';
+      ctx.globalCompositeOperation = isDark ? 'screen' : 'multiply';
     }
     drawSmoothStroke(ctx, el.points);
     ctx.restore();
@@ -223,7 +241,7 @@ export function drawElement(ctx, el, onImageLoad, editingId = null) {
 
   if (el.type === 'line' || el.type === 'arrow') {
     const sw = el.strokeWidth || 3;
-    ctx.strokeStyle = el.strokeColor || '#1E293B';
+    ctx.strokeStyle = resolveInkColor(el.strokeColor, theme);
     ctx.lineWidth = sw;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -258,7 +276,7 @@ export function drawElement(ctx, el, onImageLoad, editingId = null) {
 
   if (el.type === 'rect' || el.type === 'ellipse' || el.type === 'diamond' || el.type === 'triangle' || el.type === 'star') {
     const sw = el.strokeWidth || 3;
-    ctx.strokeStyle = el.strokeColor || '#1E293B';
+    ctx.strokeStyle = resolveInkColor(el.strokeColor, theme);
     ctx.lineWidth = sw;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -366,7 +384,7 @@ export function drawElement(ctx, el, onImageLoad, editingId = null) {
       const fontSize = el.fontSize || 22;
       const lineHeight = fontSize * 1.35;
       ctx.font = buildFontString(el);
-      ctx.fillStyle = el.strokeColor || '#1E293B';
+      ctx.fillStyle = resolveInkColor(el.strokeColor, theme);
       ctx.textBaseline = 'top';
       ctx.textAlign = el.align || 'left';
 
@@ -388,14 +406,14 @@ export function drawElement(ctx, el, onImageLoad, editingId = null) {
     if (img) {
       ctx.drawImage(img, b.x, b.y, b.w, b.h);
     } else {
-      ctx.fillStyle = '#E2E8F0';
+      ctx.fillStyle = isDark ? '#252C38' : '#E2E8F0';
       ctx.fillRect(b.x, b.y, b.w, b.h);
     }
     ctx.restore();
 
     // Subtle crisp frame around image
     drawRoundedRectPath(ctx, b.x, b.y, b.w, b.h, 6);
-    ctx.strokeStyle = 'rgba(15, 23, 42, 0.1)';
+    ctx.strokeStyle = isDark ? 'rgba(248, 250, 252, 0.14)' : 'rgba(15, 23, 42, 0.1)';
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -542,7 +560,7 @@ export function drawLaserTrail(ctx, points, now, zoom) {
 /**
  * Exports all board elements into a crisp 2x Retina PNG Blob.
  */
-export async function exportBoardToPNG(elements, bgStyle, { transparent = false } = {}) {
+export async function exportBoardToPNG(elements, bgStyle, { transparent = false, theme = 'light' } = {}) {
   const padding = 48;
   const bounds = getCombinedBounds(elements) || { x: 0, y: 0, w: 960, h: 540 };
   const width = Math.max(320, Math.ceil(bounds.w + padding * 2));
@@ -557,7 +575,7 @@ export async function exportBoardToPNG(elements, bgStyle, { transparent = false 
 
   const camera = { x: -bounds.x + padding, y: -bounds.y + padding, zoom: 1 };
   if (!transparent) {
-    drawBackground(ctx, width, height, camera, bgStyle);
+    drawBackground(ctx, width, height, camera, bgStyle, theme);
   }
 
   // Ensure all images are loaded before drawing
@@ -576,7 +594,7 @@ export async function exportBoardToPNG(elements, bgStyle, { transparent = false 
   ctx.save();
   ctx.translate(camera.x, camera.y);
   for (const el of elements) {
-    drawElement(ctx, el, null, null);
+    drawElement(ctx, el, null, null, theme);
   }
   ctx.restore();
 
@@ -602,14 +620,14 @@ function dashToSvgAttr(dash, sw) {
 /**
  * Exports all elements into a standalone SVG string.
  */
-export function exportBoardToSVG(elements, bgStyle) {
+export function exportBoardToSVG(elements, bgStyle, theme = 'light') {
   const padding = 48;
   const bounds = getCombinedBounds(elements) || { x: 0, y: 0, w: 960, h: 540 };
   const vx = bounds.x - padding;
   const vy = bounds.y - padding;
   const vw = Math.max(320, Math.ceil(bounds.w + padding * 2));
   const vh = Math.max(240, Math.ceil(bounds.h + padding * 2));
-  const bg = getBackgroundColors(bgStyle).fill;
+  const bg = getBackgroundColors(bgStyle, theme).fill;
 
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${vw}" height="${vh}" viewBox="${vx} ${vy} ${vw} ${vh}">`,
@@ -618,6 +636,9 @@ export function exportBoardToSVG(elements, bgStyle) {
 
   for (const el of elements) {
     const op = el.type === 'highlighter' ? (el.opacity ?? 1) * 0.36 : (el.opacity ?? 1);
+    const stroke = el.type === 'highlighter'
+      ? (el.strokeColor || '#FDE047')
+      : resolveInkColor(el.strokeColor, theme);
     const b = getLocalBounds(el);
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
@@ -637,13 +658,13 @@ export function exportBoardToSVG(elements, bgStyle) {
       const last = pts[pts.length - 1];
       d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
       parts.push(
-        `<path d="${d}" fill="none" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${el.strokeWidth || 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" />`
+        `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${el.strokeWidth || 3}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" />`
       );
     } else if (el.type === 'line' || el.type === 'arrow') {
       const sw = el.strokeWidth || 3;
       const dash = dashToSvgAttr(el.dash, sw);
       parts.push(
-        `<line x1="${el.x1}" y1="${el.y1}" x2="${el.x2}" y2="${el.y2}" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${sw}" stroke-linecap="round"${dash} opacity="${op}" />`
+        `<line x1="${el.x1}" y1="${el.y1}" x2="${el.x2}" y2="${el.y2}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"${dash} opacity="${op}" />`
       );
       if (el.type === 'arrow') {
         const addHead = (fx, fy, tx, ty) => {
@@ -655,7 +676,7 @@ export function exportBoardToSVG(elements, bgStyle) {
           const p2x = tx - size * Math.cos(angle + spread);
           const p2y = ty - size * Math.sin(angle + spread);
           parts.push(
-            `<polyline points="${p1x.toFixed(1)},${p1y.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="none" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" />`
+            `<polyline points="${p1x.toFixed(1)},${p1y.toFixed(1)} ${tx.toFixed(1)},${ty.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}" />`
           );
         };
         addHead(el.x1, el.y1, el.x2, el.y2);
@@ -666,13 +687,13 @@ export function exportBoardToSVG(elements, bgStyle) {
       const rx = Math.min(10, b.w * 0.12, b.h * 0.12);
       const fill = el.fillColor && el.fillColor !== 'transparent' ? el.fillColor : 'none';
       parts.push(
-        `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${rx}" fill="${fill}" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${sw}"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
+        `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
       );
     } else if (el.type === 'ellipse') {
       const sw = el.strokeWidth || 3;
       const fill = el.fillColor && el.fillColor !== 'transparent' ? el.fillColor : 'none';
       parts.push(
-        `<ellipse cx="${cx}" cy="${cy}" rx="${b.w / 2}" ry="${b.h / 2}" fill="${fill}" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${sw}"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
+        `<ellipse cx="${cx}" cy="${cy}" rx="${b.w / 2}" ry="${b.h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
       );
     } else if (el.type === 'diamond' || el.type === 'triangle' || el.type === 'star') {
       const sw = el.strokeWidth || 3;
@@ -688,7 +709,7 @@ export function exportBoardToSVG(elements, bgStyle) {
           .join(' ');
       }
       parts.push(
-        `<polygon points="${ptsStr}" fill="${fill}" stroke="${el.strokeColor || '#1E293B'}" stroke-width="${sw}" stroke-linejoin="round"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
+        `<polygon points="${ptsStr}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"${dashToSvgAttr(el.dash, sw)} opacity="${op}"${rotAttr} />`
       );
     } else if (el.type === 'sticky') {
       const fill = el.fillColor && el.fillColor !== 'transparent' ? el.fillColor : '#FEF3C7';
@@ -710,7 +731,7 @@ export function exportBoardToSVG(elements, bgStyle) {
       parts.push(`<g opacity="${op}"${rotAttr}>`);
       lines.forEach((line, idx) => {
         parts.push(
-          `<text x="${b.x}" y="${b.y + fontSize + idx * fontSize * 1.35}" font-family="sans-serif" font-size="${fontSize}" font-weight="${el.bold ? '700' : '500'}" font-style="${el.italic ? 'italic' : 'normal'}" fill="${el.strokeColor || '#1E293B'}">${escapeXml(line)}</text>`
+          `<text x="${b.x}" y="${b.y + fontSize + idx * fontSize * 1.35}" font-family="sans-serif" font-size="${fontSize}" font-weight="${el.bold ? '700' : '500'}" font-style="${el.italic ? 'italic' : 'normal'}" fill="${stroke}">${escapeXml(line)}</text>`
         );
       });
       parts.push('</g>');

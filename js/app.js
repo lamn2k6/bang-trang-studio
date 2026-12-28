@@ -29,7 +29,8 @@ import {
   drawMarquee,
   drawSelectionOverlay,
   exportBoardToPNG,
-  exportBoardToSVG
+  exportBoardToSVG,
+  resolveInkColor
 } from './renderer.js';
 
 import {
@@ -56,6 +57,25 @@ const SHAPE_ICONS = {
 };
 
 const INPUT_PREFS_KEY = 'studioboard_input_prefs';
+const THEME_PREF_KEY = 'studioboard_theme';
+
+function loadThemePref() {
+  try {
+    const saved = localStorage.getItem(THEME_PREF_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+  } catch {
+    // Ignore storage restriction
+  }
+  return 'light';
+}
+
+function saveThemePref(theme) {
+  try {
+    localStorage.setItem(THEME_PREF_KEY, theme);
+  } catch {
+    // Ignore storage restriction
+  }
+}
 
 function loadInputPrefs() {
   const defaults = {
@@ -85,6 +105,7 @@ function saveInputPrefs() {
 const appState = {
   boards: [],
   activeBoard: null,
+  theme: loadThemePref(),
   tool: 'pen',
   lastShape: 'rect',
   selectedIds: new Set(),
@@ -242,7 +263,7 @@ function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   // Background
-  drawBackground(ctx, viewportW, viewportH, cam, board.background);
+  drawBackground(ctx, viewportW, viewportH, cam, board.background, appState.theme);
 
   // World space transform
   ctx.save();
@@ -251,12 +272,12 @@ function render() {
 
   // Committed elements
   for (const el of board.elements) {
-    drawElement(ctx, el, requestRender, appState.editingId);
+    drawElement(ctx, el, requestRender, appState.editingId, appState.theme);
   }
 
   // Active draft element
   if (appState.activeDraft) {
-    drawElement(ctx, appState.activeDraft, requestRender, null);
+    drawElement(ctx, appState.activeDraft, requestRender, null, appState.theme);
   }
 
   // Selection overlay
@@ -704,7 +725,9 @@ function openInlineEditor(el, isNew = false) {
   textarea.style.fontSize = `${(el.fontSize || 22) * cam.zoom}px`;
   textarea.style.fontWeight = el.bold ? '700' : '500';
   textarea.style.fontStyle = el.italic ? 'italic' : 'normal';
-  textarea.style.color = el.strokeColor || '#1E293B';
+  textarea.style.color = el.type === 'sticky'
+    ? (el.strokeColor || '#1E293B')
+    : resolveInkColor(el.strokeColor, appState.theme);
   textarea.style.textAlign = el.align || 'left';
 
   if (el.type === 'sticky') {
@@ -1740,10 +1763,44 @@ function toggleLockSelected() {
 // Multi-Board Management
 // ============================================================================
 
-function applyThemeForBackground(bg) {
-  document.body.dataset.theme = bg === 'dark' ? 'dark' : 'paper';
+function setTheme(nextTheme, { announce = true } = {}) {
+  const normalized = nextTheme === 'dark' ? 'dark' : 'light';
+  const prev = appState.theme;
+  appState.theme = normalized;
+  saveThemePref(normalized);
+
+  const isDark = normalized === 'dark';
+  document.body.dataset.theme = isDark ? 'dark' : 'paper';
+
+  const moon = document.getElementById('icon-moon');
+  const sun = document.getElementById('icon-sun');
+  if (moon && sun) {
+    moon.classList.toggle('hidden', isDark);
+    sun.classList.toggle('hidden', !isDark);
+  }
+
+  document.querySelectorAll('#theme-mode-group .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.themeChoice === normalized);
+  });
+
+  // Automatically flip default pen/shape/text ink for crisp contrast
+  if (isDark && appState.style.strokeColor.toLowerCase() === '#1e293b') {
+    appState.style.strokeColor = '#FFFFFF';
+  } else if (!isDark && appState.style.strokeColor.toLowerCase() === '#ffffff') {
+    appState.style.strokeColor = '#1E293B';
+  }
+
+  updateInspectorUI();
+  requestRender();
+  if (announce && prev !== normalized) {
+    showToast(isDark ? 'Đã bật Chế độ tối' : 'Đã chuyển sang Chế độ sáng');
+  }
+}
+
+function syncBackgroundUI(bg) {
+  const pattern = bg === 'dark' ? 'blank' : (bg || 'dots');
   document.querySelectorAll('.bg-option').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.bg === bg);
+    btn.classList.toggle('active', btn.dataset.bg === pattern);
   });
   document.getElementById('toggle-snap').checked = !!appState.activeBoard?.snapToGrid;
 }
@@ -1752,6 +1809,9 @@ function switchBoard(boardId) {
   commitInlineEditor();
   const target = appState.boards.find((b) => b.id === boardId);
   if (!target) return;
+  if (target.background === 'dark') {
+    target.background = 'blank';
+  }
   appState.activeBoard = target;
   appState.selectedIds.clear();
   appState.undoStack = [];
@@ -1759,7 +1819,7 @@ function switchBoard(boardId) {
   setSavedActiveBoardId(target.id);
 
   elBoardName.textContent = target.name;
-  applyThemeForBackground(target.background || 'dots');
+  syncBackgroundUI(target.background || 'dots');
   updateZoomLabel();
   updateHistoryButtons();
   updateInspectorUI();
@@ -1964,6 +2024,12 @@ function onKeyDown(e) {
     return;
   }
 
+  if (!ctrl && !e.altKey && e.shiftKey && key === 'd') {
+    e.preventDefault();
+    setTheme(appState.theme === 'dark' ? 'light' : 'dark');
+    return;
+  }
+
   if (e.key === '?') {
     document.getElementById('shortcuts-modal').classList.toggle('hidden');
     return;
@@ -2156,25 +2222,25 @@ function bindUI() {
 
   document.getElementById('btn-boards').addEventListener('click', () => togglePopover('boards'));
   document.getElementById('btn-new-board').addEventListener('click', createNewBoard);
+  document.getElementById('btn-theme').addEventListener('click', () => {
+    setTheme(appState.theme === 'dark' ? 'light' : 'dark');
+  });
   document.getElementById('btn-bg').addEventListener('click', () => togglePopover('bg'));
   document.getElementById('btn-export-menu').addEventListener('click', () => togglePopover('export'));
+
+  // Theme Mode Segmented Control inside bg popover
+  document.querySelectorAll('#theme-mode-group .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setTheme(btn.dataset.themeChoice);
+    });
+  });
 
   // Background Pattern Options
   document.querySelectorAll('.bg-option').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const prevBg = appState.activeBoard.background;
       const nextBg = btn.dataset.bg;
       appState.activeBoard.background = nextBg;
-
-      // Thoughtful ink contrast flip when switching to/from dark chalkboard
-      if (nextBg === 'dark' && appState.style.strokeColor.toLowerCase() === '#1e293b') {
-        appState.style.strokeColor = '#FFFFFF';
-      } else if (prevBg === 'dark' && nextBg !== 'dark' && appState.style.strokeColor.toLowerCase() === '#ffffff') {
-        appState.style.strokeColor = '#1E293B';
-      }
-
-      applyThemeForBackground(nextBg);
-      updateInspectorUI();
+      syncBackgroundUI(nextBg);
       scheduleSave();
       requestRender();
     });
@@ -2189,7 +2255,10 @@ function bindUI() {
   // Export & Project Actions
   document.getElementById('action-export-png').addEventListener('click', async () => {
     closeAllPopovers();
-    const blob = await exportBoardToPNG(appState.activeBoard.elements, appState.activeBoard.background, { transparent: false });
+    const blob = await exportBoardToPNG(appState.activeBoard.elements, appState.activeBoard.background, {
+      transparent: false,
+      theme: appState.theme
+    });
     const safeName = (appState.activeBoard.name || 'bang-trang').replace(/[^\p{L}\p{N}_-]+/gu, '-').toLowerCase();
     downloadBlob(blob, `${safeName}.png`);
     showToast('Đã xuất ảnh PNG nét cao!');
@@ -2197,7 +2266,10 @@ function bindUI() {
 
   document.getElementById('action-export-png-transparent').addEventListener('click', async () => {
     closeAllPopovers();
-    const blob = await exportBoardToPNG(appState.activeBoard.elements, appState.activeBoard.background, { transparent: true });
+    const blob = await exportBoardToPNG(appState.activeBoard.elements, appState.activeBoard.background, {
+      transparent: true,
+      theme: appState.theme
+    });
     const safeName = (appState.activeBoard.name || 'bang-trang').replace(/[^\p{L}\p{N}_-]+/gu, '-').toLowerCase();
     downloadBlob(blob, `${safeName}-trong-suot.png`);
     showToast('Đã xuất ảnh PNG nền trong suốt!');
@@ -2205,7 +2277,7 @@ function bindUI() {
 
   document.getElementById('action-export-svg').addEventListener('click', () => {
     closeAllPopovers();
-    const svg = exportBoardToSVG(appState.activeBoard.elements, appState.activeBoard.background);
+    const svg = exportBoardToSVG(appState.activeBoard.elements, appState.activeBoard.background, appState.theme);
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
     const safeName = (appState.activeBoard.name || 'bang-trang').replace(/[^\p{L}\p{N}_-]+/gu, '-').toLowerCase();
     downloadBlob(blob, `${safeName}.svg`);
@@ -2415,6 +2487,7 @@ function bindUI() {
 async function init() {
   bindUI();
   syncInputPrefsUI();
+  setTheme(appState.theme, { announce: false });
   const savedBoards = await getAllBoards();
   if (savedBoards.length > 0) {
     appState.boards = savedBoards;

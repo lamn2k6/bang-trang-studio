@@ -15,7 +15,13 @@
   - Dán ảnh chụp màn hình bằng `Ctrl+V`.
   - Hỗ trợ phóng to/thu nhỏ giữ đúng tỷ lệ, xoay góc, chỉnh độ mờ và đưa ảnh xuống lớp dưới để viết/vẽ ghi chú đè lên ảnh.
 - **Bút chiếu Laser (`K`)**: Vệt sáng mờ dần tiện lợi khi thuyết trình hoặc giảng dạy.
-- **Không gian vô tận & Nhiều nền bảng**: Di chuyển bảng (`Space + kéo` hoặc `H`), phóng to/thu nhỏ (`Ctrl + cuộn chuột`), đổi nền (Trắng, Chấm bi, Kẻ ngang, Ô vuông, Bảng đen) và tùy chọn bắt dính lưới.
+- **Tối ưu chuyên biệt cho Touchpad laptop**:
+  - Trượt 2 ngón để di chuyển bảng mượt mà, chụm/mở 2 ngón để phóng to/thu nhỏ theo tỷ lệ thực (hỗ trợ cả Safari macOS & ngăn trình duyệt vuốt quay lại trang).
+  - **Vẽ chạm lướt (`Giữ W`)**: Giữ phím `W` rồi rê nhẹ ngón tay trên touchpad để viết/vẽ/kéo đối tượng mà không cần nhấn giữ nút chuột.
+  - **Kẻ 2 chạm (Tap-Tap)**: Chạm điểm đầu, rê tay rồi chạm điểm cuối để kẻ đường thẳng, mũi tên và hình khối cực dễ trên touchpad.
+  - **Chống rung nét vẽ (Stabilizer)**: Làm mượt nét viết tay bằng touchpad, tùy chỉnh 0%–85% trong bảng cài đặt Touchpad.
+  - **Menu nhanh chạm 2 ngón (chuột phải)** ngay trên bảng.
+- **Không gian vô tận & Nhiều nền bảng**: Di chuyển bảng (`Space + kéo` hoặc `H`), phóng to/thu nhỏ (`Ctrl + cuộn chuột` hoặc `Alt + cuộn`), đổi nền (Trắng, Chấm bi, Kẻ ngang, Ô vuông, Bảng đen) và tùy chọn bắt dính lưới.
 - **Quản lý nhiều bảng & Tự động lưu**: Tự động lưu toàn bộ bảng (kể cả hình ảnh dung lượng lớn) vào **IndexedDB** của trình duyệt.
 - **Xuất & Lưu trữ**: Xuất ảnh **PNG nét cao 2x** (có nền hoặc trong suốt), xuất vector **SVG**, và lưu/mở file dự án `.board.json`.
 

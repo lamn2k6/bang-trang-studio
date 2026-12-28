@@ -63,6 +63,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: var(--font-ui);
   color: var(--text-primary);
   background: var(--bg-canvas);
@@ -90,6 +91,7 @@ button, input, textarea {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg-canvas);
 }
 
@@ -98,6 +100,7 @@ button, input, textarea {
   width: 100%;
   height: 100%;
   touch-action: none;
+  overscroll-behavior: none;
   cursor: default;
 }
 
@@ -1079,10 +1082,18 @@ kbd {
   gap: 8px;
 }
 
+.modal-wide {
+  max-width: 820px;
+}
+
 .shortcuts-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
+}
+
+.shortcuts-3col {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .shortcut-col h3 {
@@ -1109,10 +1120,135 @@ kbd {
 }
 
 /* ==========================================================================
+   Touchpad Mode, Upward Popover, Mode Banner & Context Menu
+   ========================================================================== */
+
+.bottom-left-cluster {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.touchpad-group {
+  padding: 4px 5px;
+}
+
+.touchpad-trigger {
+  height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.touchpad-trigger.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.popover-up {
+  top: auto;
+  bottom: calc(100% + 10px);
+  left: 0;
+  animation: popUpIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes popUpIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.touchpad-popover {
+  width: 288px;
+  padding: 13px;
+}
+
+.tp-settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.tp-toggle {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tp-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tp-toggle-text strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tp-toggle-text small {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.tp-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mode-banner {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+}
+
+.context-menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 75;
+  min-width: 224px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.context-menu .menu-item {
+  justify-content: space-between;
+}
+
+.ctx-sc {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
    Responsive Layout
    ========================================================================== */
 
-@media (max-width: 1060px) {
+@media (max-width: 1180px) {
   .brand-title,
   .save-indicator,
   .hint-pill {
@@ -1144,7 +1280,8 @@ kbd {
     max-height: 36vh;
   }
 
-  .shortcuts-grid {
+  .shortcuts-grid,
+  .shortcuts-3col {
     grid-template-columns: 1fr;
   }
 }

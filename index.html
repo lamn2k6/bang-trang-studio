@@ -402,22 +402,78 @@
 
   <!-- Bottom Floating Controls -->
   <footer class="bottom-bar" role="contentinfo">
-    <div class="floating-group zoom-group">
-      <button id="btn-zoom-out" class="icon-btn" type="button" title="Thu nhỏ (Ctrl -)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-      <button id="btn-zoom-reset" class="zoom-label" type="button" title="Đặt lại 100%">100%</button>
-      <button id="btn-zoom-in" class="icon-btn" type="button" title="Phóng to (Ctrl +)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-      <span class="divider-v"></span>
-      <button id="btn-zoom-fit" class="icon-btn" type="button" title="Vừa khít toàn bộ nội dung (Shift+1)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
-      </button>
+    <div class="bottom-left-cluster">
+      <div class="floating-group zoom-group">
+        <button id="btn-zoom-out" class="icon-btn" type="button" title="Thu nhỏ (Ctrl -)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-zoom-reset" class="zoom-label" type="button" title="Đặt lại 100%">100%</button>
+        <button id="btn-zoom-in" class="icon-btn" type="button" title="Phóng to (Ctrl +)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <span class="divider-v"></span>
+        <button id="btn-zoom-fit" class="icon-btn" type="button" title="Vừa khít toàn bộ nội dung (Shift+1)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+        </button>
+      </div>
+
+      <!-- Touchpad / Trackpad Mode Button & Upward Popover -->
+      <div class="popover-anchor floating-group touchpad-group">
+        <button id="btn-touchpad" class="icon-text-btn touchpad-trigger active" type="button" aria-haspopup="true" aria-expanded="false" title="Cài đặt tối ưu cho Touchpad / Chuột">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="4" width="20" height="16" rx="3"/>
+            <line x1="2" y1="15" x2="22" y2="15"/>
+            <line x1="12" y1="15" x2="12" y2="20"/>
+          </svg>
+          <span id="input-mode-label">Touchpad</span>
+        </button>
+
+        <div id="touchpad-popover" class="popover-panel popover-up touchpad-popover hidden" role="dialog" aria-label="Cài đặt Touchpad">
+          <div class="popover-label">Chế độ điều khiển</div>
+          <div class="segmented-row" id="input-mode-group">
+            <button class="seg-btn active" data-input-mode="touchpad" type="button" title="2 ngón trượt = Kéo bảng, chụm 2 ngón = Zoom">Touchpad</button>
+            <button class="seg-btn" data-input-mode="mouse" type="button" title="Cuộn chuột = Zoom, Space + kéo = Kéo bảng">Chuột rời</button>
+          </div>
+
+          <div class="tp-settings-list">
+            <label class="toggle-row tp-toggle" title="Giữ phím W rồi rê ngón tay trên touchpad để vẽ/kéo mà không cần nhấn xuống">
+              <span class="tp-toggle-text">
+                <strong>Vẽ chạm lướt (<kbd>W</kbd>)</strong>
+                <small>Giữ W + rê ngón tay để vẽ không cần bấm</small>
+              </span>
+              <input id="toggle-hover-draw" type="checkbox" checked />
+            </label>
+
+            <label class="toggle-row tp-toggle" title="Chạm điểm đầu, rê tay rồi chạm điểm cuối để kẻ đường/hình khối dễ dàng">
+              <span class="tp-toggle-text">
+                <strong>Kẻ 2 chạm (Tap-Tap)</strong>
+                <small>Chạm điểm đầu & điểm cuối cho thước/hình</small>
+              </span>
+              <input id="toggle-two-tap" type="checkbox" checked />
+            </label>
+
+            <div class="tp-slider-row">
+              <div class="prop-header">
+                <span>Chống rung nét vẽ</span>
+                <span id="stabilizer-value" class="prop-val">45%</span>
+              </div>
+              <input id="stabilizer-slider" class="range-slider" type="range" min="0" max="85" step="5" value="45" />
+            </div>
+
+            <div class="tp-slider-row">
+              <div class="prop-header">
+                <span>Tốc độ lướt bảng</span>
+                <span id="pan-speed-value" class="prop-val">1.0x</span>
+              </div>
+              <input id="pan-speed-slider" class="range-slider" type="range" min="0.5" max="2" step="0.1" value="1" />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="hint-pill" id="canvas-hint">
-      <span>Dán ảnh bằng <kbd>Ctrl+V</kbd> hoặc kéo thả • Giữ <kbd>Space</kbd> để kéo bảng</span>
+      <span>2 ngón trượt: kéo bảng • Chụm 2 ngón: Zoom • Giữ <kbd>W</kbd> + rê tay: vẽ không cần nhấn</span>
     </div>
 
     <div class="floating-group help-group">
@@ -427,42 +483,67 @@
     </div>
   </footer>
 
+  <!-- Active Touchpad Mode Floating Indicator (Hover-draw / 2-Tap) -->
+  <div id="mode-banner" class="mode-banner hidden" role="status" aria-live="polite"></div>
+
+  <!-- Right-Click / Two-Finger Tap Context Menu -->
+  <div id="context-menu" class="popover-panel context-menu hidden" role="menu">
+    <div id="ctx-selection-group">
+      <button class="menu-item" data-ctx="duplicate" type="button">Nhân bản <span class="ctx-sc">Ctrl+D</span></button>
+      <button class="menu-item" data-ctx="front" type="button">Đưa lên trên cùng</button>
+      <button class="menu-item" data-ctx="back" type="button">Đưa xuống dưới cùng</button>
+      <button class="menu-item" data-ctx="lock" type="button" id="ctx-lock-btn">Khóa / Mở khóa</button>
+      <button class="menu-item danger" data-ctx="delete" type="button">Xóa đối tượng <span class="ctx-sc">Del</span></button>
+      <div class="menu-sep"></div>
+    </div>
+    <button class="menu-item" data-ctx="add-text" type="button">Thêm văn bản tại đây</button>
+    <button class="menu-item" data-ctx="add-sticky" type="button">Thêm giấy ghi chú tại đây</button>
+    <button class="menu-item" data-ctx="add-image" type="button">Chèn hình ảnh từ máy...</button>
+    <div class="menu-sep"></div>
+    <button class="menu-item" data-ctx="fit" type="button">Vừa khít bảng <span class="ctx-sc">Shift+1</span></button>
+    <button class="menu-item" data-ctx="zoom-100" type="button">Đặt lại Zoom 100%</button>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <!-- Shortcuts Modal -->
   <div id="shortcuts-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
-    <div class="modal-card">
+    <div class="modal-card modal-wide">
       <div class="modal-header">
-        <h2 id="shortcuts-title">Phím tắt & Mẹo sử dụng</h2>
+        <h2 id="shortcuts-title">Phím tắt & Mẹo dùng Touchpad</h2>
         <button class="icon-btn modal-close" data-close="shortcuts-modal" type="button" aria-label="Đóng">✕</button>
       </div>
-      <div class="shortcuts-grid">
+      <div class="shortcuts-grid shortcuts-3col">
+        <div class="shortcut-col">
+          <h3>Tối ưu cho Touchpad</h3>
+          <div class="sc-row"><span>Di chuyển bảng</span><kbd>Trượt 2 ngón</kbd></div>
+          <div class="sc-row"><span>Phóng to / Thu nhỏ</span><kbd>Chụm 2 ngón</kbd></div>
+          <div class="sc-row"><span>Vẽ không cần nhấn</span><kbd>Giữ W + rê</kbd></div>
+          <div class="sc-row"><span>Kẻ đường / Hình khối</span><kbd>Chạm 2 điểm</kbd></div>
+          <div class="sc-row"><span>Mở menu nhanh</span><kbd>Chạm 2 ngón</kbd></div>
+          <div class="sc-row"><span>Zoom thay thế</span><kbd>Alt + Trượt</kbd></div>
+          <div class="sc-row"><span>Hủy đang kẻ 2 chạm</span><kbd>Esc</kbd></div>
+        </div>
         <div class="shortcut-col">
           <h3>Công cụ vẽ</h3>
           <div class="sc-row"><span>Chọn / Di chuyển</span><kbd>V</kbd></div>
           <div class="sc-row"><span>Kéo di chuyển bảng</span><kbd>H</kbd> / <kbd>Space</kbd></div>
-          <div class="sc-row"><span>Bút viết tay</span><kbd>P</kbd></div>
-          <div class="sc-row"><span>Bút dạ quang</span><kbd>M</kbd></div>
+          <div class="sc-row"><span>Bút viết tay / Dạ quang</span><kbd>P</kbd> / <kbd>M</kbd></div>
           <div class="sc-row"><span>Tẩy đối tượng</span><kbd>E</kbd></div>
-          <div class="sc-row"><span>Kẻ đường thẳng</span><kbd>L</kbd></div>
-          <div class="sc-row"><span>Kẻ mũi tên</span><kbd>A</kbd></div>
+          <div class="sc-row"><span>Đường thẳng / Mũi tên</span><kbd>L</kbd> / <kbd>A</kbd></div>
           <div class="sc-row"><span>Chữ nhật / Hình tròn</span><kbd>R</kbd> / <kbd>O</kbd></div>
-          <div class="sc-row"><span>Văn bản / Ghi chú</span><kbd>T</kbd> / <kbd>N</kbd></div>
-          <div class="sc-row"><span>Chèn hình ảnh</span><kbd>I</kbd></div>
-          <div class="sc-row"><span>Bút chiếu Laser</span><kbd>K</kbd></div>
+          <div class="sc-row"><span>Văn bản / Ghi chú / Ảnh</span><kbd>T</kbd> / <kbd>N</kbd> / <kbd>I</kbd></div>
         </div>
         <div class="shortcut-col">
           <h3>Thao tác nhanh</h3>
           <div class="sc-row"><span>Hoàn tác / Làm lại</span><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></div>
-          <div class="sc-row"><span>Dán ảnh từ Clipboard</span><kbd>Ctrl+V</kbd></div>
+          <div class="sc-row"><span>Dán ảnh Clipboard</span><kbd>Ctrl+V</kbd></div>
           <div class="sc-row"><span>Nhân bản đối tượng</span><kbd>Ctrl+D</kbd></div>
           <div class="sc-row"><span>Chọn tất cả</span><kbd>Ctrl+A</kbd></div>
           <div class="sc-row"><span>Xóa mục đang chọn</span><kbd>Delete</kbd></div>
-          <div class="sc-row"><span>Khóa góc 15° / Tỷ lệ vuông</span><kbd>Giữ Shift</kbd></div>
-          <div class="sc-row"><span>Phóng to / Thu nhỏ</span><kbd>Ctrl + Cuộn</kbd></div>
-          <div class="sc-row"><span>Vừa khít màn hình</span><kbd>Shift+1</kbd></div>
-          <div class="sc-row"><span>Sửa chữ / Ghi chú</span><kbd>Nhấp đúp</kbd></div>
+          <div class="sc-row"><span>Khóa góc 15° / Vuông</span><kbd>Giữ Shift</kbd></div>
+          <div class="sc-row"><span>Vừa khít / Sửa chữ</span><kbd>Shift+1</kbd> / <kbd>Đúp</kbd></div>
         </div>
       </div>
     </div>

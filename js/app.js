@@ -55,6 +55,33 @@ const SHAPE_ICONS = {
   star: '<polygon points="12 3 14.9 8.9 21.4 9.8 16.7 14.4 17.8 20.9 12 17.8 6.2 20.9 7.3 14.4 2.6 9.8 9.1 8.9 12 3"/>'
 };
 
+const INPUT_PREFS_KEY = 'studioboard_input_prefs';
+
+function loadInputPrefs() {
+  const defaults = {
+    mode: 'touchpad',
+    hoverDraw: true,
+    twoTapShapes: true,
+    stabilizer: 45,
+    panSpeed: 1.0
+  };
+  try {
+    const raw = localStorage.getItem(INPUT_PREFS_KEY);
+    if (!raw) return defaults;
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveInputPrefs() {
+  try {
+    localStorage.setItem(INPUT_PREFS_KEY, JSON.stringify(appState.input));
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
 const appState = {
   boards: [],
   activeBoard: null,
@@ -62,6 +89,9 @@ const appState = {
   lastShape: 'rect',
   selectedIds: new Set(),
   editingId: null,
+
+  // Touchpad & input preferences
+  input: loadInputPrefs(),
 
   // Active tool defaults
   style: {
@@ -87,22 +117,33 @@ const appState = {
 
   // Ephemeral interaction state
   isSpaceDown: false,
+  isHoverDrawKeyDown: false,
+  twoTapActive: false,
   pointerMode: null, // 'pan' | 'draw' | 'erase' | 'move' | 'resize' | 'rotate' | 'marquee' | 'laser' | 'endpoint'
   dragStartWorld: null,
   dragStartScreen: null,
+  lastPointerScreen: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
   cameraStart: null,
   activeDraft: null,
+  stabilizedPoint: null,
   marquee: null,
   activeHandle: null,
   transformSnapshots: new Map(),
   erasedAnyInDrag: false,
+  contextMenuWorld: null,
+
+  // Multi-touch / Safari gesture state
+  activeTouches: new Map(),
+  pinchStart: null,
+  gestureStartZoom: 1,
 
   // Laser pointer trail
   laserPoints: [],
   laserRaf: null,
 
-  // Autosave timer & toast timer
+  // Autosave timer, wheel save timer & toast timer
   saveTimer: null,
+  wheelSaveTimer: null,
   toastTimer: null
 };
 
@@ -124,13 +165,17 @@ const elBtnUndo = document.getElementById('btn-undo');
 const elBtnRedo = document.getElementById('btn-redo');
 const elInspector = document.getElementById('inspector-panel');
 const elToast = document.getElementById('toast');
+const elModeBanner = document.getElementById('mode-banner');
+const elContextMenu = document.getElementById('context-menu');
+const elCanvasHint = document.getElementById('canvas-hint');
 
 // Popovers
 const popovers = {
   boards: document.getElementById('boards-popover'),
   shapes: document.getElementById('shapes-popover'),
   bg: document.getElementById('bg-popover'),
-  export: document.getElementById('export-popover')
+  export: document.getElementById('export-popover'),
+  touchpad: document.getElementById('touchpad-popover')
 };
 
 // ============================================================================
@@ -328,12 +373,26 @@ function showToast(message) {
   }, 2400);
 }
 
+function showModeBanner(text) {
+  elModeBanner.textContent = text;
+  elModeBanner.classList.remove('hidden');
+}
+
+function hideModeBanner() {
+  elModeBanner.classList.add('hidden');
+}
+
+function closeContextMenu() {
+  elContextMenu.classList.add('hidden');
+}
+
 function closeAllPopovers(except = null) {
   Object.entries(popovers).forEach(([key, panel]) => {
     if (key !== except && panel) {
       panel.classList.add('hidden');
     }
   });
+  closeContextMenu();
 }
 
 function togglePopover(key) {
@@ -351,6 +410,42 @@ function togglePopover(key) {
   }
 }
 
+function cancelTwoTap() {
+  if (!appState.twoTapActive) return;
+  appState.twoTapActive = false;
+  appState.activeDraft = null;
+  appState.pointerMode = null;
+  hideRulerHud();
+  hideModeBanner();
+  requestRender();
+}
+
+function syncInputPrefsUI() {
+  const { mode, hoverDraw, twoTapShapes, stabilizer, panSpeed } = appState.input;
+  const isTouchpad = mode === 'touchpad';
+
+  document.getElementById('input-mode-label').textContent = isTouchpad ? 'Touchpad' : 'Chuột';
+  document.getElementById('btn-touchpad').classList.toggle('active', isTouchpad);
+  document.querySelectorAll('#input-mode-group .seg-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.inputMode === mode);
+  });
+
+  document.getElementById('toggle-hover-draw').checked = !!hoverDraw;
+  document.getElementById('toggle-two-tap').checked = !!twoTapShapes;
+  document.getElementById('stabilizer-slider').value = stabilizer;
+  document.getElementById('stabilizer-value').textContent = `${stabilizer}%`;
+  document.getElementById('pan-speed-slider').value = panSpeed;
+  document.getElementById('pan-speed-value').textContent = `${Number(panSpeed).toFixed(1)}x`;
+
+  if (isTouchpad) {
+    elCanvasHint.innerHTML =
+      '<span>2 ngón trượt: kéo bảng • Chụm 2 ngón: Zoom • Giữ <kbd>W</kbd> + rê tay: vẽ không cần nhấn</span>';
+  } else {
+    elCanvasHint.innerHTML =
+      '<span>Cuộn chuột: Zoom • Giữ <kbd>Space</kbd>: kéo bảng • <kbd>Ctrl+V</kbd> / kéo thả: chèn ảnh</span>';
+  }
+}
+
 // ============================================================================
 // Tool Management & Contextual Inspector
 // ============================================================================
@@ -362,6 +457,7 @@ function getSelectedElements() {
 
 function setTool(toolName) {
   commitInlineEditor();
+  cancelTwoTap();
   appState.tool = toolName;
   if (SHAPE_TOOLS.includes(toolName)) {
     appState.lastShape = toolName;
@@ -773,23 +869,82 @@ function hideRulerHud() {
   rulerHud.classList.add('hidden');
 }
 
-function onPointerDown(e) {
-  if (e.button === 2) return; // Ignore right click
+function createTextElementAt(world) {
+  pushUndoSnapshot();
+  const snapped = maybeSnap(world);
+  const el = {
+    id: uid(),
+    type: 'text',
+    x: snapped.x,
+    y: snapped.y - (appState.style.fontSize || 22) * 0.5,
+    w: 140,
+    h: 34,
+    text: '',
+    strokeColor: appState.style.strokeColor,
+    fontFamily: appState.style.fontFamily,
+    fontSize: appState.style.fontSize,
+    bold: appState.style.bold,
+    italic: appState.style.italic,
+    align: appState.style.align,
+    opacity: appState.style.opacity,
+    rotation: 0,
+    locked: false
+  };
+  appState.activeBoard.elements.push(el);
+  openInlineEditor(el, true);
+}
+
+function createStickyElementAt(world) {
+  pushUndoSnapshot();
+  const w = 220;
+  const h = 190;
+  const snapped = maybeSnap(world);
+  const el = {
+    id: uid(),
+    type: 'sticky',
+    x: Math.round(snapped.x - w / 2),
+    y: Math.round(snapped.y - h / 2),
+    w,
+    h,
+    text: '',
+    strokeColor: '#1E293B',
+    fillColor: appState.style.stickyColor || '#FEF3C7',
+    fontFamily: appState.style.fontFamily === 'sans' ? 'hand' : appState.style.fontFamily,
+    fontSize: 22,
+    bold: false,
+    italic: false,
+    align: 'left',
+    opacity: 1,
+    rotation: 0,
+    locked: false
+  };
+  appState.activeBoard.elements.push(el);
+  openInlineEditor(el, true);
+}
+
+function startInteractionAt({ sx, sy, button = 0, shiftKey = false }) {
   closeAllPopovers();
   if (appState.editingId) {
     commitInlineEditor();
   }
 
-  canvas.setPointerCapture(e.pointerId);
-  const sx = e.clientX;
-  const sy = e.clientY;
   const world = screenToWorld(sx, sy);
+
+  // If currently in 2-Tap shape/line drawing mode, second tap completes it cleanly!
+  if (appState.twoTapActive && appState.activeDraft) {
+    moveInteractionAt({ sx, sy, shiftKey });
+    appState.twoTapActive = false;
+    hideModeBanner();
+    endInteractionAt({ sx, sy, fromTwoTapComplete: true });
+    return;
+  }
 
   appState.dragStartScreen = { x: sx, y: sy };
   appState.dragStartWorld = world;
+  appState.stabilizedPoint = null;
 
   // Middle click, Space+drag, or Hand tool => Pan
-  if (e.button === 1 || appState.isSpaceDown || appState.tool === 'hand') {
+  if (button === 1 || appState.isSpaceDown || appState.tool === 'hand') {
     appState.pointerMode = 'pan';
     appState.cameraStart = { ...appState.activeBoard.camera };
     updateCanvasCursor('grabbing');
@@ -836,7 +991,7 @@ function onPointerDown(e) {
     // 2. Hit test elements
     const hitEl = findTopElementAt(world.x, world.y);
     if (hitEl) {
-      if (e.shiftKey) {
+      if (shiftKey) {
         if (appState.selectedIds.has(hitEl.id)) appState.selectedIds.delete(hitEl.id);
         else appState.selectedIds.add(hitEl.id);
       } else if (!appState.selectedIds.has(hitEl.id)) {
@@ -855,7 +1010,7 @@ function onPointerDown(e) {
     }
 
     // 3. Empty canvas => start marquee selection
-    if (!e.shiftKey) {
+    if (!shiftKey) {
       appState.selectedIds.clear();
     }
     appState.pointerMode = 'marquee';
@@ -867,58 +1022,13 @@ function onPointerDown(e) {
 
   // Text Tool
   if (appState.tool === 'text') {
-    pushUndoSnapshot();
-    const snapped = maybeSnap(world);
-    const el = {
-      id: uid(),
-      type: 'text',
-      x: snapped.x,
-      y: snapped.y - (appState.style.fontSize || 22) * 0.5,
-      w: 140,
-      h: 34,
-      text: '',
-      strokeColor: appState.style.strokeColor,
-      fontFamily: appState.style.fontFamily,
-      fontSize: appState.style.fontSize,
-      bold: appState.style.bold,
-      italic: appState.style.italic,
-      align: appState.style.align,
-      opacity: appState.style.opacity,
-      rotation: 0,
-      locked: false
-    };
-    appState.activeBoard.elements.push(el);
-    openInlineEditor(el, true);
+    createTextElementAt(world);
     return;
   }
 
   // Sticky Note Tool
   if (appState.tool === 'sticky') {
-    pushUndoSnapshot();
-    const w = 220;
-    const h = 190;
-    const snapped = maybeSnap(world);
-    const el = {
-      id: uid(),
-      type: 'sticky',
-      x: Math.round(snapped.x - w / 2),
-      y: Math.round(snapped.y - h / 2),
-      w,
-      h,
-      text: '',
-      strokeColor: '#1E293B',
-      fillColor: appState.style.stickyColor || '#FEF3C7',
-      fontFamily: appState.style.fontFamily === 'sans' ? 'hand' : appState.style.fontFamily,
-      fontSize: 22,
-      bold: false,
-      italic: false,
-      align: 'left',
-      opacity: 1,
-      rotation: 0,
-      locked: false
-    };
-    appState.activeBoard.elements.push(el);
-    openInlineEditor(el, true);
+    createStickyElementAt(world);
     return;
   }
 
@@ -926,6 +1036,7 @@ function onPointerDown(e) {
   if (appState.tool === 'pen' || appState.tool === 'highlighter') {
     appState.pointerMode = 'draw';
     const isHL = appState.tool === 'highlighter';
+    appState.stabilizedPoint = { x: world.x, y: world.y };
     appState.activeDraft = {
       id: uid(),
       type: appState.tool,
@@ -1002,9 +1113,7 @@ function eraseAtPoint(wx, wy) {
   }
 }
 
-function onPointerMove(e) {
-  const sx = e.clientX;
-  const sy = e.clientY;
+function moveInteractionAt({ sx, sy, shiftKey = false }) {
   const world = screenToWorld(sx, sy);
 
   // Hover cursor feedback when idle in select mode
@@ -1067,7 +1176,7 @@ function onPointerMove(e) {
   if (appState.pointerMode === 'move') {
     let dx = world.x - appState.dragStartWorld.x;
     let dy = world.y - appState.dragStartWorld.y;
-    if (e.shiftKey) {
+    if (shiftKey) {
       if (Math.abs(dx) > Math.abs(dy)) dy = 0;
       else dx = 0;
     }
@@ -1088,11 +1197,11 @@ function onPointerMove(e) {
     if (!target) return;
     let pt = maybeSnap(world);
     if (appState.activeHandle === 'start') {
-      if (e.shiftKey) pt = snapLineAngle(orig.x2, orig.y2, pt.x, pt.y);
+      if (shiftKey) pt = snapLineAngle(orig.x2, orig.y2, pt.x, pt.y);
       target.x1 = pt.x;
       target.y1 = pt.y;
     } else {
-      if (e.shiftKey) pt = snapLineAngle(orig.x1, orig.y1, pt.x, pt.y);
+      if (shiftKey) pt = snapLineAngle(orig.x1, orig.y1, pt.x, pt.y);
       target.x2 = pt.x;
       target.y2 = pt.y;
     }
@@ -1109,7 +1218,7 @@ function onPointerMove(e) {
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
     let angle = Math.atan2(world.y - cy, world.x - cx) + Math.PI / 2;
-    if (e.shiftKey) {
+    if (shiftKey) {
       const step = (15 * Math.PI) / 180;
       angle = Math.round(angle / step) * step;
     }
@@ -1145,7 +1254,7 @@ function onPointerMove(e) {
 
     // Preserve aspect ratio for images on corner handles (or any shape when Shift is pressed)
     const isCorner = h.length === 2;
-    const lockAspect = (orig.type === 'image' && isCorner && !e.shiftKey) || (orig.type !== 'image' && isCorner && e.shiftKey);
+    const lockAspect = (orig.type === 'image' && isCorner && !shiftKey) || (orig.type !== 'image' && isCorner && shiftKey);
     if (lockAspect && ob.h > 0) {
       const ratio = ob.w / ob.h;
       if (newW / newH > ratio) {
@@ -1178,9 +1287,18 @@ function onPointerMove(e) {
     const draft = appState.activeDraft;
 
     if (draft.type === 'pen' || draft.type === 'highlighter') {
+      let nextX = world.x;
+      let nextY = world.y;
+      const stab = clamp(appState.input.stabilizer || 0, 0, 85);
+      if (stab > 0 && appState.stabilizedPoint) {
+        const alpha = 1 - (stab / 100) * 0.82;
+        nextX = appState.stabilizedPoint.x + (world.x - appState.stabilizedPoint.x) * alpha;
+        nextY = appState.stabilizedPoint.y + (world.y - appState.stabilizedPoint.y) * alpha;
+        appState.stabilizedPoint = { x: nextX, y: nextY };
+      }
       const last = draft.points[draft.points.length - 1];
-      if (dist(last.x, last.y, world.x, world.y) >= 1.8 / appState.activeBoard.camera.zoom) {
-        draft.points.push({ x: world.x, y: world.y });
+      if (dist(last.x, last.y, nextX, nextY) >= 1.6 / appState.activeBoard.camera.zoom) {
+        draft.points.push({ x: nextX, y: nextY });
         requestRender();
       }
       return;
@@ -1188,7 +1306,7 @@ function onPointerMove(e) {
 
     if (draft.type === 'line' || draft.type === 'arrow') {
       let end = maybeSnap(world);
-      if (e.shiftKey) {
+      if (shiftKey) {
         end = snapLineAngle(draft.x1, draft.y1, end.x, end.y, 15);
       }
       draft.x2 = end.x;
@@ -1202,7 +1320,7 @@ function onPointerMove(e) {
       const cur = maybeSnap(world);
       let w = cur.x - draft.x;
       let h = cur.y - draft.y;
-      if (e.shiftKey) {
+      if (shiftKey) {
         const size = Math.max(Math.abs(w), Math.abs(h));
         w = Math.sign(w || 1) * size;
         h = Math.sign(h || 1) * size;
@@ -1214,12 +1332,26 @@ function onPointerMove(e) {
   }
 }
 
-function onPointerUp(e) {
+function endInteractionAt({ sx = appState.lastPointerScreen.x, sy = appState.lastPointerScreen.y, fromTwoTapComplete = false } = {}) {
   if (!appState.pointerMode) return;
-  try {
-    canvas.releasePointerCapture(e.pointerId);
-  } catch {
-    // Ignore if not captured
+
+  // Touchpad 2-Tap mode: if user tapped (< 8px drag) with Line, Arrow, or Shape, anchor Point 1 and glide to Point 2!
+  if (
+    !fromTwoTapComplete &&
+    !appState.isHoverDrawKeyDown &&
+    appState.input.twoTapShapes &&
+    appState.pointerMode === 'draw' &&
+    appState.activeDraft &&
+    (appState.activeDraft.type === 'line' ||
+      appState.activeDraft.type === 'arrow' ||
+      SHAPE_TOOLS.includes(appState.activeDraft.type)) &&
+    appState.dragStartScreen &&
+    dist(appState.dragStartScreen.x, appState.dragStartScreen.y, sx, sy) < 8
+  ) {
+    appState.twoTapActive = true;
+    showModeBanner('Kẻ 2 chạm: rê ngón tay rồi chạm điểm cuối • Nhấn Esc để hủy');
+    requestRender();
+    return;
   }
 
   hideRulerHud();
@@ -1250,8 +1382,6 @@ function onPointerUp(e) {
       }
     }
     if (changed) {
-      // Push the pre-drag snapshot into undo stack
-      const currentCopy = JSON.stringify(appState.activeBoard.elements);
       const beforeElements = appState.activeBoard.elements.map((el) =>
         appState.transformSnapshots.has(el.id) ? appState.transformSnapshots.get(el.id) : el
       );
@@ -1260,7 +1390,6 @@ function onPointerUp(e) {
       appState.redoStack = [];
       updateHistoryButtons();
       scheduleSave();
-      void currentCopy;
     }
     appState.transformSnapshots.clear();
     appState.activeHandle = null;
@@ -1271,9 +1400,22 @@ function onPointerUp(e) {
   if (mode === 'draw' && appState.activeDraft) {
     const draft = appState.activeDraft;
     appState.activeDraft = null;
+    appState.stabilizedPoint = null;
 
     let valid = true;
-    if (draft.type === 'line' || draft.type === 'arrow') {
+    if (draft.type === 'pen' || draft.type === 'highlighter') {
+      // Gently pull final point toward pointer if stabilizer was active
+      if (appState.input.stabilizer > 0 && draft.points.length >= 2) {
+        const endWorld = screenToWorld(sx, sy);
+        const last = draft.points[draft.points.length - 1];
+        if (dist(last.x, last.y, endWorld.x, endWorld.y) > 2 / appState.activeBoard.camera.zoom) {
+          draft.points.push({
+            x: (last.x + endWorld.x) / 2,
+            y: (last.y + endWorld.y) / 2
+          });
+        }
+      }
+    } else if (draft.type === 'line' || draft.type === 'arrow') {
       valid = dist(draft.x1, draft.y1, draft.x2, draft.y2) > 4;
     } else if (SHAPE_TOOLS.includes(draft.type)) {
       // Normalize negative width/height
@@ -1286,7 +1428,6 @@ function onPointerUp(e) {
         draft.h = Math.abs(draft.h);
       }
       if (draft.w < 6 && draft.h < 6) {
-        // Quick click creates a neat default-sized shape
         draft.w = 120;
         draft.h = 90;
         draft.x -= 60;
@@ -1303,6 +1444,97 @@ function onPointerUp(e) {
   }
 }
 
+function onPointerDown(e) {
+  appState.lastPointerScreen = { x: e.clientX, y: e.clientY };
+
+  // Support 2-finger touchscreen pinch & pan
+  if (e.pointerType === 'touch') {
+    appState.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (appState.activeTouches.size === 2) {
+      // Cancel any in-progress single-finger stroke and switch to pinch-pan
+      if (appState.pointerMode === 'draw') {
+        appState.activeDraft = null;
+        appState.pointerMode = null;
+      }
+      const pts = Array.from(appState.activeTouches.values());
+      appState.pinchStart = {
+        dist: dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+        cam: { ...appState.activeBoard.camera }
+      };
+      requestRender();
+      return;
+    }
+  }
+
+  if (e.button === 2) return; // Handled by contextmenu
+  try {
+    canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore if unavailable
+  }
+  startInteractionAt({
+    sx: e.clientX,
+    sy: e.clientY,
+    button: e.button,
+    shiftKey: e.shiftKey
+  });
+}
+
+function onPointerMove(e) {
+  appState.lastPointerScreen = { x: e.clientX, y: e.clientY };
+
+  if (e.pointerType === 'touch' && appState.activeTouches.has(e.pointerId)) {
+    appState.activeTouches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (appState.activeTouches.size === 2 && appState.pinchStart) {
+      const pts = Array.from(appState.activeTouches.values());
+      const curDist = dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+      const curMidX = (pts[0].x + pts[1].x) / 2;
+      const curMidY = (pts[0].y + pts[1].y) / 2;
+      const scale = curDist / Math.max(10, appState.pinchStart.dist);
+      const nextZoom = clamp(appState.pinchStart.cam.zoom * scale, 0.15, 4);
+      const wx = (appState.pinchStart.midX - appState.pinchStart.cam.x) / appState.pinchStart.cam.zoom;
+      const wy = (appState.pinchStart.midY - appState.pinchStart.cam.y) / appState.pinchStart.cam.zoom;
+      appState.activeBoard.camera.zoom = nextZoom;
+      appState.activeBoard.camera.x = curMidX - wx * nextZoom;
+      appState.activeBoard.camera.y = curMidY - wy * nextZoom;
+      updateZoomLabel();
+      requestRender();
+      return;
+    }
+  }
+
+  moveInteractionAt({
+    sx: e.clientX,
+    sy: e.clientY,
+    shiftKey: e.shiftKey
+  });
+}
+
+function onPointerUp(e) {
+  if (e.pointerType === 'touch') {
+    appState.activeTouches.delete(e.pointerId);
+    if (appState.activeTouches.size < 2) {
+      if (appState.pinchStart) {
+        appState.pinchStart = null;
+        scheduleSave();
+      }
+    }
+  }
+
+  try {
+    canvas.releasePointerCapture(e.pointerId);
+  } catch {
+    // Ignore if not captured
+  }
+
+  // If Hover-Draw (W) is currently held, ignore stray pointerups
+  if (appState.isHoverDrawKeyDown) return;
+
+  endInteractionAt({ sx: e.clientX, sy: e.clientY });
+}
+
 function onDoubleClick(e) {
   const world = screenToWorld(e.clientX, e.clientY);
   const hit = findTopElementAt(world.x, world.y);
@@ -1312,8 +1544,42 @@ function onDoubleClick(e) {
   }
 }
 
+function onContextMenu(e) {
+  e.preventDefault();
+  if (appState.twoTapActive) {
+    cancelTwoTap();
+    return;
+  }
+  closeAllPopovers();
+  const world = screenToWorld(e.clientX, e.clientY);
+  appState.contextMenuWorld = world;
+
+  const hit = findTopElementAt(world.x, world.y);
+  if (hit) {
+    if (!appState.selectedIds.has(hit.id)) {
+      appState.selectedIds = new Set([hit.id]);
+      updateInspectorUI();
+      requestRender();
+    }
+  }
+
+  const selected = getSelectedElements();
+  const hasSel = selected.length > 0;
+  document.getElementById('ctx-selection-group').classList.toggle('hidden', !hasSel);
+  if (hasSel) {
+    const allLocked = selected.every((el) => el.locked);
+    document.getElementById('ctx-lock-btn').textContent = allLocked ? 'Mở khóa đối tượng' : 'Khóa vị trí';
+  }
+
+  elContextMenu.classList.remove('hidden');
+  const menuW = elContextMenu.offsetWidth || 224;
+  const menuH = elContextMenu.offsetHeight || 260;
+  elContextMenu.style.left = `${clamp(e.clientX, 10, viewportW - menuW - 10)}px`;
+  elContextMenu.style.top = `${clamp(e.clientY, 10, viewportH - menuH - 10)}px`;
+}
+
 // ============================================================================
-// Zoom & Camera Controls
+// Zoom & Camera Controls (Touchpad Pinch + 2-Finger Pan + Safari Gestures)
 // ============================================================================
 
 function setZoom(newZoom, anchorScreenX = viewportW / 2, anchorScreenY = viewportH / 2) {
@@ -1357,17 +1623,50 @@ function fitToContent() {
   requestRender();
 }
 
+function scheduleWheelCameraSave() {
+  clearTimeout(appState.wheelSaveTimer);
+  appState.wheelSaveTimer = setTimeout(() => {
+    scheduleSave();
+  }, 600);
+}
+
 function onWheel(e) {
   e.preventDefault();
-  if (e.ctrlKey || e.metaKey) {
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+  if (!appState.activeBoard) return;
+
+  // Normalize wheel deltas across pixel / line / page modes
+  let dx = e.deltaX;
+  let dy = e.deltaY;
+  if (e.deltaMode === 1) {
+    dx *= 16;
+    dy *= 16;
+  } else if (e.deltaMode === 2) {
+    dx *= 400;
+    dy *= 400;
+  }
+
+  const isPinch = e.ctrlKey || e.metaKey;
+  const isAltZoom = e.altKey;
+  const isMouseWheelZoom = appState.input.mode === 'mouse' && !e.shiftKey;
+
+  if (isPinch || isAltZoom || isMouseWheelZoom) {
+    // Exponential continuous zoom: silky on touchpad pinch & smooth on mouse wheel
+    const sensitivity = isPinch ? 0.0095 : 0.0018;
+    const factor = Math.exp(-clamp(dy, -140, 140) * sensitivity);
     setZoom(appState.activeBoard.camera.zoom * factor, e.clientX, e.clientY);
   } else {
-    // Smooth trackpad pan
-    appState.activeBoard.camera.x -= e.deltaX;
-    appState.activeBoard.camera.y -= e.deltaY;
+    // Smooth 2-finger touchpad pan (or Shift+wheel pan in Mouse mode)
+    const speed = appState.input.panSpeed || 1;
+    if (e.shiftKey && dx === 0) {
+      appState.activeBoard.camera.x -= dy * speed;
+    } else {
+      appState.activeBoard.camera.x -= dx * speed;
+      appState.activeBoard.camera.y -= dy * speed;
+    }
     requestRender();
   }
+
+  scheduleWheelCameraSave();
 }
 
 // ============================================================================
@@ -1550,6 +1849,16 @@ async function createNewBoard() {
 // Keyboard Shortcuts
 // ============================================================================
 
+function stopHoverDraw() {
+  if (!appState.isHoverDrawKeyDown) return;
+  appState.isHoverDrawKeyDown = false;
+  hideModeBanner();
+  endInteractionAt({
+    sx: appState.lastPointerScreen.x,
+    sy: appState.lastPointerScreen.y
+  });
+}
+
 function onKeyDown(e) {
   if (appState.editingId) return;
   const tag = document.activeElement?.tagName;
@@ -1562,6 +1871,28 @@ function onKeyDown(e) {
     e.preventDefault();
     appState.isSpaceDown = true;
     updateCanvasCursor('grab');
+    return;
+  }
+
+  // Touchpad Hover-Draw: hold W and glide finger across trackpad without clicking down!
+  if (
+    !ctrl &&
+    !e.altKey &&
+    key === 'w' &&
+    appState.input.hoverDraw &&
+    !e.repeat &&
+    !appState.isHoverDrawKeyDown &&
+    !appState.pointerMode
+  ) {
+    e.preventDefault();
+    appState.isHoverDrawKeyDown = true;
+    showModeBanner('Đang vẽ chạm lướt (giữ W) — rê ngón tay trên touchpad, thả W để dừng');
+    startInteractionAt({
+      sx: appState.lastPointerScreen.x,
+      sy: appState.lastPointerScreen.y,
+      button: 0,
+      shiftKey: e.shiftKey
+    });
     return;
   }
 
@@ -1613,6 +1944,11 @@ function onKeyDown(e) {
   }
 
   if (e.key === 'Escape') {
+    if (appState.twoTapActive) {
+      cancelTwoTap();
+      return;
+    }
+    stopHoverDraw();
     closeAllPopovers();
     document.getElementById('shortcuts-modal').classList.add('hidden');
     document.getElementById('clear-modal').classList.add('hidden');
@@ -1664,6 +2000,9 @@ function onKeyUp(e) {
     appState.isSpaceDown = false;
     updateCanvasCursor();
   }
+  if (e.key.toLowerCase() === 'w') {
+    stopHoverDraw();
+  }
 }
 
 // ============================================================================
@@ -1675,18 +2014,55 @@ function bindUI() {
   canvas.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('dblclick', onDoubleClick);
+  canvas.addEventListener('contextmenu', onContextMenu);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+
+  // macOS Safari native trackpad pinch-to-zoom events
+  canvas.addEventListener(
+    'gesturestart',
+    (e) => {
+      e.preventDefault();
+      appState.gestureStartZoom = appState.activeBoard.camera.zoom;
+    },
+    { passive: false }
+  );
+  canvas.addEventListener(
+    'gesturechange',
+    (e) => {
+      e.preventDefault();
+      const anchorX = e.clientX || appState.lastPointerScreen.x;
+      const anchorY = e.clientY || appState.lastPointerScreen.y;
+      setZoom(appState.gestureStartZoom * e.scale, anchorX, anchorY);
+    },
+    { passive: false }
+  );
+  canvas.addEventListener(
+    'gestureend',
+    (e) => {
+      e.preventDefault();
+      scheduleWheelCameraSave();
+    },
+    { passive: false }
+  );
+
   window.addEventListener('resize', resizeCanvas);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', () => {
+    appState.isSpaceDown = false;
+    stopHoverDraw();
+    updateCanvasCursor();
+  });
 
-  // Close popovers when clicking outside
+  // Close popovers & context menu when clicking outside
   document.addEventListener('pointerdown', (e) => {
     if (
       !e.target.closest('.popover-anchor') &&
       !e.target.closest('#tool-shape') &&
-      !e.target.closest('#shapes-popover')
+      !e.target.closest('#shapes-popover') &&
+      !e.target.closest('#context-menu')
     ) {
       closeAllPopovers();
     }
@@ -1955,6 +2331,66 @@ function bindUI() {
   document.getElementById('btn-zoom-reset').addEventListener('click', () => setZoom(1));
   document.getElementById('btn-zoom-fit').addEventListener('click', fitToContent);
 
+  // Touchpad / Input Mode Popover Controls
+  document.getElementById('btn-touchpad').addEventListener('click', () => togglePopover('touchpad'));
+
+  document.querySelectorAll('#input-mode-group .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.input.mode = btn.dataset.inputMode;
+      saveInputPrefs();
+      syncInputPrefsUI();
+      showToast(
+        appState.input.mode === 'touchpad'
+          ? 'Chế độ Touchpad: 2 ngón trượt = kéo bảng, chụm = Zoom'
+          : 'Chế độ Chuột rời: cuộn chuột = Zoom, giữ Space = kéo bảng'
+      );
+    });
+  });
+
+  document.getElementById('toggle-hover-draw').addEventListener('change', (e) => {
+    appState.input.hoverDraw = e.target.checked;
+    saveInputPrefs();
+    showToast(e.target.checked ? 'Đã bật vẽ chạm lướt (giữ phím W)' : 'Đã tắt vẽ chạm lướt (W)');
+  });
+
+  document.getElementById('toggle-two-tap').addEventListener('change', (e) => {
+    appState.input.twoTapShapes = e.target.checked;
+    if (!e.target.checked) cancelTwoTap();
+    saveInputPrefs();
+    showToast(e.target.checked ? 'Đã bật kẻ 2 chạm cho thước & hình khối' : 'Đã tắt kẻ 2 chạm');
+  });
+
+  document.getElementById('stabilizer-slider').addEventListener('input', (e) => {
+    appState.input.stabilizer = Number(e.target.value);
+    document.getElementById('stabilizer-value').textContent = `${appState.input.stabilizer}%`;
+    saveInputPrefs();
+  });
+
+  document.getElementById('pan-speed-slider').addEventListener('input', (e) => {
+    appState.input.panSpeed = Number(e.target.value);
+    document.getElementById('pan-speed-value').textContent = `${appState.input.panSpeed.toFixed(1)}x`;
+    saveInputPrefs();
+  });
+
+  // Two-Finger Tap / Right-Click Context Menu Actions
+  document.querySelectorAll('#context-menu .menu-item[data-ctx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.ctx;
+      const world = appState.contextMenuWorld || screenToWorld(viewportW / 2, viewportH / 2);
+      closeContextMenu();
+      if (action === 'duplicate') duplicateSelected();
+      else if (action === 'front') reorderSelected('front');
+      else if (action === 'back') reorderSelected('back');
+      else if (action === 'lock') toggleLockSelected();
+      else if (action === 'delete') deleteSelected();
+      else if (action === 'add-text') createTextElementAt(world);
+      else if (action === 'add-sticky') createStickyElementAt(world);
+      else if (action === 'add-image') imageUploadInput.click();
+      else if (action === 'fit') fitToContent();
+      else if (action === 'zoom-100') setZoom(1);
+    });
+  });
+
   document.getElementById('btn-shortcuts').addEventListener('click', () => {
     document.getElementById('shortcuts-modal').classList.remove('hidden');
   });
@@ -1978,6 +2414,7 @@ function bindUI() {
 
 async function init() {
   bindUI();
+  syncInputPrefsUI();
   const savedBoards = await getAllBoards();
   if (savedBoards.length > 0) {
     appState.boards = savedBoards;
